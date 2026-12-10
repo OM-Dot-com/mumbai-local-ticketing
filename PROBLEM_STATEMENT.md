@@ -6,20 +6,20 @@ You are given a working 5-microservice ticketing & payment stack (`booking-servi
 Right now, you have zero visibility across transactions:
 - Services only emit local JSON logs with `X-Correlation-Id`; there is **no OpenTelemetry instrumentation**, **no distributed tracing**, **no Prometheus `/metrics`**, and **no Loki ingestion**.
 - Grafana starts with empty datasources — **zero dashboards and zero alert rules**.
-- Under peak Mumbai Local rush-hour traffic and payment gateway faults, real failures go unseen or hard to isolate: **paid-but-unissued tickets (`REFUND_REQUIRED` / money in limbo)** when a hold expires mid-payment, **gateway slowdowns/503 bursts**, **commuter double-tap retries & `409`/`422` idempotency storms**, **contended seat races**, and **background expiry sweeps** disconnected from the original request.
+- Under peak Mumbai Local rush-hour traffic and payment gateway faults, real failures go unseen or hard to isolate: **paid-but-unissued tickets (`REFUND_REQUIRED` / money in limbo)** when a hold expires mid-payment, **gateway slowdowns/503 bursts**, **DB contention / expiry races**, **notification drops**, and **commuter double-tap retries & `409`/`422` duplicate-booking storms**.
 
 AI coding tools are allowed, so we expect real distributed-systems instrumentation, strict metric cardinality hygiene, noise-free rupee-aware alerting, and live verification at the judging table.
 
 ## Mandatory Deliverables (3 to 4 Hours Target)
 
 1. **End-to-End Distributed Tracing & PII Redaction (Tempo):**
-   - Instrument `booking-service`, `seat-service`, `payment-service`, `notification-service`, and `mock-gateway` with OpenTelemetry (W3C `traceparent` propagation across HTTP calls, MySQL queries, and errors).
+   - Instrument `booking-service`, `seat-service`, `payment-service`, `notification-service`, and `mock-gateway` with OpenTelemetry (W3C `traceparent` propagation across HTTP calls, MySQL database operations, and pre-planted failures).
    - Connect `seat-service`'s background `expiry_job` and `REFUND_REQUIRED` limbo events back to the originating booking via trace attributes or OpenTelemetry **Span Links**.
    - Redact/mask `customerEmail` and other PII before spans or logs reach Tempo and Loki. Judges will query Loki and Tempo directly to check for leaks.
 
 2. **Rupee-Weighted Bounded Metrics & Exemplars (Prometheus):**
-   - Export RED metrics (`http` request rate, error rate, p95/p99 latency) plus ticketing SLIs: bookings by state (`HELD`, `CONFIRMED`, `CANCELLED`, `EXPIRED`), idempotent replays vs `409`/`422` conflicts, and **`REFUND_REQUIRED` / INR (`₹`) in limbo**.
-   - Keep metric cardinality strictly bounded (e.g., `service`, `route_corridor`, `status`, `error_code` — **never `bookingId`, `seat_no`, `customerEmail`, or `idem_key`** on Prometheus labels).
+   - Export RED metrics (`http` request rate, error rate, p95/p99 transaction latency) plus business-outcome SLIs: **booking completion rate** (`HELD`, `CONFIRMED`, `CANCELLED`, `EXPIRED`), **payment success rate**, idempotent replays vs `409`/`422` conflicts, and **`REFUND_REQUIRED` / INR (`₹`) in limbo**.
+   - Keep metric cardinality strictly bounded (e.g., `service`, `route_corridor`, `status`, `error_code` — **never `bookingId`, `seat_no`, `customerEmail`, or `idem_key`** on Prometheus labels). Optionally enrich station/corridor metadata with public Mumbai transit data (e.g., Western/Central/Harbour lines or BEST feeder stops).
    - Attach **Prometheus Exemplars** (`trace_id`) so clicking a latency or error spike opens the exact Tempo waterfall.
 
 3. **Log Correlation & Collector Hygiene (Loki + OTel Collector):**
