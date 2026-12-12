@@ -55,7 +55,7 @@ enforced with `depends_on: condition: service_healthy`, so, for example,
 booking-service only starts once Seat, Payment, Notification and MySQL are already
 healthy.
 
-Useful commands:
+Useful commands:SSS
 ```
 docker compose ps                       # status/health of every container
 docker compose logs -f booking-service  # logs for one service

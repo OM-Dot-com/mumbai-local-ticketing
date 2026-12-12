@@ -1,23 +1,9 @@
-# Ticket Booking Microservices - full stack (Assignment 2).
-#
-# Brings up one MySQL instance (four databases, four users - see scripts/db/init.sql)
-# and all five application services, each built from its own Dockerfile.
-#
-# Usage (from the repository root):
-#   cp .env.example .env            # first time only; edit MYSQL_ROOT_PASSWORD if you like
-#   docker compose up --build
-#
-# All application configuration (DB_URL, service URLs, timeouts, ports) is supplied
-# through environment variables below - nothing is hard-coded in the images, and no
-# .env file or password is baked into any image (see each service's .dockerignore).
-#
-# Stop everything:            docker compose down
-# Stop and wipe the database: docker compose down -v
-# Logs for one service:       docker compose logs -f booking-service
-# Health/status of all:       docker compose ps
+
+# Mumbai Local Ticketing - Observability Hackathon Track 3
+# MySQL + 5 FastAPI services + Observability stack
 
 services:
-  # ------------------------------------------------------------------ database
+  # Database
   mysql:
     image: mysql:8
     container_name: ticket-mysql
@@ -28,17 +14,13 @@ services:
       - ./scripts/db/init.sql:/docker-entrypoint-initdb.d/init.sql
       - mysql_data:/var/lib/mysql
     healthcheck:
-      # mysqladmin ping only succeeds once the server is actually accepting connections,
-      # which is also after init.sql has had a chance to run on a fresh volume.
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s
       timeout: 3s
       retries: 20
       start_period: 15s
 
-  # ------------------------------------------------------------------ mock gateway
-  # No database of its own. Started before Payment so Payment's first request has
-  # something to call.
+  # Mock Payment Gateway
   mock-gateway:
     build:
       context: ./services/mock-gateway
@@ -56,7 +38,7 @@ services:
       retries: 5
       start_period: 5s
 
-  # ------------------------------------------------------------------ seat service
+  # Seat Service
   seat-service:
     build:
       context: ./services/seat-service
@@ -80,7 +62,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # ------------------------------------------------------------------ payment service
+  # Payment Service
   payment-service:
     build:
       context: ./services/payment-service
@@ -106,7 +88,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # ------------------------------------------------------------------ notification service
+  # Notification Service
   notification-service:
     build:
       context: ./services/notification-service
@@ -128,8 +110,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # ------------------------------------------------------------------ booking service (orchestrator)
-  # Depends on every other service being healthy first, since it is the one that calls them.
+  # Booking Service
   booking-service:
     build:
       context: ./services/booking-service
@@ -143,7 +124,7 @@ services:
       PAYMENT_SERVICE_URL: http://payment-service:8003
       NOTIFICATION_SERVICE_URL: http://notification-service:8004
       HOLD_SECONDS: ${HOLD_SECONDS:-30}
-      SEAT_PRICE: ${SEAT_PRICE:-250.00}
+      SEAT_PRICE: ${SEAT_PRICE:-35.00}
       MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-6}
       SERVICE_TIMEOUT_SECONDS: ${SERVICE_TIMEOUT_SECONDS:-3}
       PAYMENT_TIMEOUT_SECONDS: ${PAYMENT_TIMEOUT_SECONDS:-8}
@@ -166,5 +147,80 @@ services:
       retries: 5
       start_period: 10s
 
+  # OpenTelemetry Collector
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: otel-collector
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./observability/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - tempo
+      - loki
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--web.enable-remote-write-receiver"
+      - "--enable-feature=exemplar-storage"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # Tempo
+  tempo:
+    image: grafana/tempo:latest
+    container_name: tempo
+    user: "0:0"
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yml:/etc/tempo.yaml:ro
+      - tempo_data:/tmp/tempo
+    ports:
+      - "3200:3200"
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # Loki
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports:
+      - "3100:3100"
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+    mem_limit: 512m
+    restart: unless-stopped
+
 volumes:
   mysql_data:
+  tempo_data:
