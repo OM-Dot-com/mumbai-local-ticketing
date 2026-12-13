@@ -15,7 +15,7 @@ Base = declarative_base()
 class Notification(Base):
     """A record of a notification sent/recorded for a booking.
 
-    No real email/SMS is sent - this is a mock, per assignment scope.
+    No real email/SMS is sent - this is a mock,.
     Owned exclusively by notification-service (notification_db).
     """
     __tablename__ = "notifications"

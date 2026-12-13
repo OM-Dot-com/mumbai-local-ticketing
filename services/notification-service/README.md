@@ -1,6 +1,5 @@
 # Notification Service
 
-Owner: Krishna Sagar    Review partner: Aishwarya
 
 ## Run (from this folder)
 ```

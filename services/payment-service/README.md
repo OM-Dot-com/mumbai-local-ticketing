@@ -1,6 +1,5 @@
 # Payment Service
 
-Owner: Aarzoo    Review partner: Anwesa
 
 ## Run (from this folder)
 ```

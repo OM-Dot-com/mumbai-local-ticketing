@@ -83,7 +83,7 @@ All calls send `X-Correlation-Id`, use URLs from `.env` and have timeouts (`SERV
 ## Settings (`.env`)
 `PORT`, `DB_URL`, `SEAT_SERVICE_URL`, `PAYMENT_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`, `HOLD_SECONDS` (30), `SEAT_PRICE` (250.00), `MAX_SEATS_PER_BOOKING` (6), `SERVICE_TIMEOUT_SECONDS` (3), `PAYMENT_TIMEOUT_SECONDS` (8), `PAY_LOCK_TTL_SECONDS` (60).
 
-## Docker (Assignment 2)
+## Docker
 
 The image is built from `Dockerfile`; `.dockerignore` keeps `.env`, `.venv`, tests and dev stubs out of it.
 All settings come from environment variables given by Docker Compose; nothing is hard-coded and no password is baked in.

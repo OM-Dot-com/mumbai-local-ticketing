@@ -1,105 +1,106 @@
-# Ticket Booking - Microservices (SEZG583 Assignments 1 & 2)
+                     # Observability Hackathon 2026 - Track 3 Starter Kit
 
-Four services + a mock payment gateway. Python 3.11+ / FastAPI / MySQL 8. Database per service.
+**Mumbai Local Ticketing**: MySQL 8 + 5 FastAPI services + an *empty* LGTM stack
+(Loki, Grafana, Tempo, Prometheus, OpenTelemetry Collector).
 
-Assignment 1 covers the application itself (see below for local, non-containerised setup).
-Assignment 2 covers containerising and deploying the same application with Docker and
-Kubernetes (see "Assignment 2: Containerised Deployment" further down).
+The apps ship **without** OpenTelemetry tracing, `/metrics` endpoints, dashboards,
+alert rules or `mcp-grafana` configs. Building and proving all of that is the
+hackathon task. Read [`PROBLEM_STATEMENT.md`](PROBLEM_STATEMENT.md) first.
 
-| Service | Port | Database | Owner |
-|---|---|---|---|
-| booking-service | 8001 | booking_db | Aishwarya |
-| seat-service | 8002 | seat_db | Anwesa |
-| payment-service | 8003 | payment_db | Aarzoo |
-| notification-service | 8004 | notification_db | Krishna Sagar |
-| mock-gateway | 8005 | none | Krishna Sagar |
+| Service | Port | Database |
+|---|---|---|
+| booking-service | 8001 | booking_db |
+| seat-service | 8002 | seat_db |
+| payment-service | 8003 | payment_db |
+| notification-service | 8004 | notification_db |
+| mock-gateway (payment gateway) | 8005 | none |
 
-## First-time setup (everyone)
-1. Install Python 3.11+, Git, Docker Desktop.
-2. Clone the repo and open it in VS Code.
-3. Start the database (once per day):
-   ```
-   cd scripts/db
-   docker compose up -d
-   cd ../..
-   ```
-4. Check the databases: `pip install sqlalchemy pymysql cryptography` then `python scripts/db/check_db.py` (expect 4 x OK).
-5. Go to your service folder and follow its README.
+| Observability | Port |
+|---|---|
+| Grafana (anonymous admin) | 3000 |
+| Prometheus | 9090 |
+| Tempo | 3200 |
+| Loki | 3100 |
+| OTel Collector (OTLP gRPC / HTTP) | 4317 / 4318 |
 
-## Working rules
-- Work on your own branch: `git checkout -b <yourname>/<service>`; small commits under your own name.
-- Open a pull request into `main`; your review partner approves it.
-- `git pull origin main` every morning.
-- Never commit `.env` or real passwords (the passwords here are fake, local only).
-- Everything the team agreed is in `docs/shared-contracts.md` and `docs/business-rules.md`.
+Flow: `booking -> seat (DB) -> payment -> mock-gateway`, then `-> notification` (best effort).
+Contracts and rules: [`docs/shared-contracts.md`](docs/shared-contracts.md), [`docs/business-rules.md`](docs/business-rules.md) (BR1-BR4).
 
----
+## Mumbai Local seed data (INR)
 
-## Assignment 2: Containerised Deployment
+Seeded by `services/seat-service/seed.sql`, each corridor has 100 numbered slots:
 
-Every service has its own `Dockerfile`. All configuration (database URLs, inter-service
-URLs, ports, timeouts) is supplied through environment variables at run time - nothing
-is hard-coded in any image, and no `.env` file or password is ever copied into an image
-(see each service's `.dockerignore`).
+| Event | Corridor | Slots |
+|---|---|---|
+| 1 | Western Line: Churchgate - Virar | `W001..W100` (+ legacy `A1..A5`, `B1..B5`) |
+| 2 | Central Line: CSMT - Kalyan | `C001..C100` |
+| 3 | Harbour Line: CSMT - Panvel | `H001..H100` |
 
-### Run everything with Docker Compose (single command)
+Default fare: `SEAT_PRICE=35.00` (INR).
 
-From the repository root:
+## Run it
+
 ```
 cp .env.example .env
 docker compose up --build
-```
-This builds all five application images and starts them together with one MySQL
-instance (four databases, four users - see `scripts/db/init.sql`). Startup order is
-enforced with `depends_on: condition: service_healthy`, so, for example,
-booking-service only starts once Seat, Payment, Notification and MySQL are already
-healthy.
-
-Useful commands:SSS
-```
-docker compose ps                       # status/health of every container
-docker compose logs -f booking-service  # logs for one service
-docker compose down                     # stop everything
-docker compose down -v                  # stop everything AND wipe the database volume
+docker compose ps        # everything should be healthy
 ```
 
-### Verify the main workflow through the deployed containers
+Reset / re-seed the database (wipes all bookings and payments):
+```
+docker compose down -v
+docker compose up --build
+```
 
+Quick check:
 ```
 curl http://localhost:8002/api/v1/events/1/seats
-curl -X POST http://localhost:8001/api/v1/bookings -H "Content-Type: application/json" -d "{\"eventId\":1,\"seats\":[\"A1\"],\"customerEmail\":\"demo@example.com\"}"
+curl -X POST http://localhost:8001/api/v1/bookings -H "Content-Type: application/json" \
+  -d '{"eventId":1,"seats":["A1"],"customerEmail":"demo@example.com"}'
 curl -X POST http://localhost:8001/api/v1/bookings/<bookingId>/pay -H "Idempotency-Key: demo-1"
 ```
-A `201 HELD` followed by a `200 CONFIRMED` proves booking, seat, payment, the mock
-gateway, and notification are all communicating correctly through the deployed
-containers.
+`201 HELD` followed by `200 CONFIRMED` means the whole chain works.
 
-### Kubernetes / Minikube deployment (optional advanced task)
+## Generate traffic
 
-The same system is also deployable to Kubernetes via Minikube. Manifests, full
-install steps, and verification commands (including scaling and self-healing) are
-in [`k8s/README.md`](k8s/README.md).
-
-Quick summary once Minikube is installed and running (`minikube start --driver=docker`
-on Windows - see `k8s/README.md` if virtualisation/BIOS errors appear):
 ```
-docker build -t ticket-booking/mock-gateway:1.0 services/mock-gateway
-docker build -t ticket-booking/seat-service:1.0 services/seat-service
-docker build -t ticket-booking/payment-service:1.0 services/payment-service
-docker build -t ticket-booking/notification-service:1.0 services/notification-service
-docker build -t ticket-booking/booking-service:1.0 services/booking-service
-
-minikube image load ticket-booking/mock-gateway:1.0
-minikube image load ticket-booking/seat-service:1.0
-minikube image load ticket-booking/payment-service:1.0
-minikube image load ticket-booking/notification-service:1.0
-minikube image load ticket-booking/booking-service:1.0
-
-kubectl apply -f k8s/
-kubectl get pods -n ticket-booking
+pip install httpx
+python scripts/rush_hour_sim.py --mode steady --rps 2
+python scripts/rush_hour_sim.py --mode rush   --rps 5
+python scripts/rush_hour_sim.py --mode chaos  --rps 8 --duration 120
 ```
-(`minikube image load` is used instead of `minikube docker-env` because the latter
-fails on Windows with the containerd runtime - see `k8s/README.md` for details.)
+`rush` adds contended seats and duplicate-key retries; `chaos` also adds expired-hold payments.
 
-See `k8s/README.md` for how to reach the services and prove the main workflow works
-through the Kubernetes deployment, not just that pods are Running.
+## Fault injection (for judges / demos)
+
+Payment gateway modes: `curl -X POST localhost:8005/admin/mode -H "Content-Type: application/json" -d '{"mode":"flaky"}'`
+
+| Mode | Behaviour |
+|---|---|
+| `ok` | Always approves |
+| `down` | Always 503 |
+| `slow` | 10 s delay, then approves |
+| `flaky` | ~27% 503s plus random latency spikes |
+| `limbo` | 12 s+ delay, then APPROVED (can outlive the seat hold) |
+| `mystery` | Hidden mix of random delay and 503s |
+
+Hidden notification degradation (bookings still succeed, but it adds latency/503s downstream):
+```
+curl -X POST localhost:8004/admin/degrade -H "Content-Type: application/json" \
+  -d '{"delay_seconds":3,"failure_rate":0.3}'
+```
+(or set `NOTIFICATION_DELAY_SECONDS` / `NOTIFICATION_FAILURE_RATE` in `.env`.)
+
+## Tests
+
+```
+pip install -r services/booking-service/requirements.txt   # repeat per service as needed
+pytest
+python scripts/e2e_booking_flow.py     # needs the stack running
+```
+
+## Working rules
+- Branch from `main`, open a pull request into `main`.
+- Never commit `.env` (all passwords here are fake and local only).
+
+See [`ACKNOWLEDGMENTS.md`](ACKNOWLEDGMENTS.md).

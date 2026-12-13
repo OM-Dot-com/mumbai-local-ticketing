@@ -1,6 +1,5 @@
 # Seat Service
 
-Owner: Anwesa    Review partner: Booking owner
 
 Keeps seat availability for events, never lets a seat go to two bookings, and releases holds that expire. Rules: **BR1** (a seat belongs to one booking at a time) and **BR2** (a hold expires after `HOLD_SECONDS`; a paid seat is never released). Called only by booking-service. It makes no outbound calls.
 

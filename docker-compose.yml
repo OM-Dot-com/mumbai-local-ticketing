@@ -98,6 +98,8 @@ services:
     environment:
       PORT: 8004
       DB_URL: mysql+pymysql://notification_user:notification_pass@mysql:3306/notification_db
+      NOTIFICATION_DELAY_SECONDS: ${NOTIFICATION_DELAY_SECONDS:-0}
+      NOTIFICATION_FAILURE_RATE: ${NOTIFICATION_FAILURE_RATE:-0}
     ports:
       - "8004:8004"
     depends_on:
