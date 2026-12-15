@@ -59,6 +59,8 @@ def init_db() -> None:
     with engine.begin() as conn:
         _run_sql_file(conn, "schema.sql")
         _run_sql_file(conn, "seed.sql")
+        if conn.dialect.name != "sqlite":
+            _run_sql_file(conn, "seed_corridors.sql")
 
 
 def _seat_dict(row) -> dict:

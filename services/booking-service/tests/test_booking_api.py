@@ -19,7 +19,7 @@ def test_create_booking_holds_seats_and_returns_201(client, fake):
                     json={"eventId": 1, "seats": ["A1", "A2"], "customerEmail": "a@x.com"})
     assert r.status_code == 201
     b = r.json()
-    assert b["status"] == "HELD" and b["seats"] == ["A1", "A2"] and b["amount"] == 500.0
+    assert b["status"] == "HELD" and b["seats"] == ["A1", "A2"] and b["amount"] == 70.0
     assert b["holdExpiresAt"].endswith("Z")
     assert fake.seat_owner[(1, "A1")] == b["bookingId"]
 

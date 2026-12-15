@@ -58,9 +58,9 @@ curl -X POST http://localhost:8001/api/v1/bookings/<bookingId>/pay -H "Idempoten
 
 | Event | Corridor | Seats |
 |---|---|---|
-| 1 | Western Line: Churchgate - Virar | `W001..W100` (plus `A1..A5`, `B1..B5`) |
-| 2 | Central Line: CSMT - Kalyan | `C001..C100` |
-| 3 | Harbour Line: CSMT - Panvel | `H001..H100` |
+| 1 | Western Line: Churchgate - Virar | `W001..W300` (plus `A1..A5`, `B1..B5`) |
+| 2 | Central Line: CSMT - Kalyan | `C001..C300` |
+| 3 | Harbour Line: CSMT - Panvel | `H001..H300` |
 
 Default fare: `SEAT_PRICE=35.00` (INR), set in `.env`.
 
@@ -122,5 +122,10 @@ services/              booking, seat, payment, notification, mock-gateway
 observability/         Collector, Prometheus, Tempo and Grafana datasource config
 scripts/               rush_hour_sim.py, e2e_booking_flow.py
 ```
+
+## Ground Rules for Participants
+
+- **Work locally or in your own private copy/fork.** Do **not** push dashboards, instrumentation solutions, or pull requests back to this starter repository.
+- *(If local Docker hits a TLS proxy during build, run `DOCKER_BUILDKIT=0 docker compose build`.)*
 
 All passwords in this repo are fake and local only. See [`ACKNOWLEDGMENTS.md`](ACKNOWLEDGMENTS.md).

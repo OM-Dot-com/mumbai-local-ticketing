@@ -20,8 +20,8 @@ RUN pip install -r requirements.txt
 # file exists for this service - see app/db.py).
 COPY app ./app
 
-# Do not run as root inside the container.
-RUN useradd --create-home --uid 10001 appuser
+# Do not run as root inside the container; keep copied source readable on strict host umasks.
+RUN chmod -R a+rX /app && useradd --create-home --uid 10001 appuser
 USER appuser
 
 EXPOSE 8004

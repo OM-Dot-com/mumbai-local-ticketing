@@ -18,11 +18,11 @@ FLAKY_FAILURE_RATE = float(os.getenv("FLAKY_FAILURE_RATE", "0.27"))
 FLAKY_SPIKE_MIN = float(os.getenv("FLAKY_SPIKE_MIN", "2"))
 FLAKY_SPIKE_MAX = float(os.getenv("FLAKY_SPIKE_MAX", "6"))
 
-LIMBO_DELAY_SECONDS = float(os.getenv("LIMBO_DELAY_SECONDS", "12"))
+LIMBO_DELAY_SECONDS = float(os.getenv("LIMBO_DELAY_SECONDS", "3.5"))
 
 MYSTERY_FAILURE_RATE = float(os.getenv("MYSTERY_FAILURE_RATE", "0.15"))
-MYSTERY_DELAY_MIN = float(os.getenv("MYSTERY_DELAY_MIN", "4"))
-MYSTERY_DELAY_MAX = float(os.getenv("MYSTERY_DELAY_MAX", "14"))
+MYSTERY_DELAY_MIN = float(os.getenv("MYSTERY_DELAY_MIN", "1.5"))
+MYSTERY_DELAY_MAX = float(os.getenv("MYSTERY_DELAY_MAX", "4.5"))
 
 
 class Charge(BaseModel):
