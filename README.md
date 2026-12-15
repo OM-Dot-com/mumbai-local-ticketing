@@ -16,8 +16,9 @@ Keep the `/api/v1/*` contracts ([`docs/shared-contracts.md`](docs/shared-contrac
 
 ## Services and ports
 
-| Service | Port | API docs | Database |
+| Service | Port | API docs / UI | Database |
 |---|---|---|---|
+| frontend (commuter UI) | 8080 | http://localhost:8080 | none |
 | booking-service | 8001 | http://localhost:8001/docs | booking_db |
 | seat-service | 8002 | http://localhost:8002/docs | seat_db |
 | payment-service | 8003 | http://localhost:8003/docs | payment_db |
@@ -44,7 +45,7 @@ docker compose up --build -d
 docker compose ps               # wait until the services are healthy (a few minutes the first time)
 ```
 
-Open Grafana at http://localhost:3000. It starts with the Prometheus, Tempo and Loki datasources and nothing else.
+Open the **commuter storefront** at http://localhost:8080 to pick a corridor, hold slots, pay/retry, and inspect notification records and `X-Correlation-Id` headers. Open **Grafana** at http://localhost:3000 (it starts with Prometheus, Tempo and Loki datasources and nothing else).
 
 Try one booking (Mac/Linux/Git Bash), or use the API docs pages above:
 ```
@@ -118,7 +119,7 @@ docker-compose.yml     the whole stack
 .env.example           copy to .env
 PROBLEM_STATEMENT.md   task and judging criteria
 docs/                  API contracts and business rules BR1-BR4
-services/              booking, seat, payment, notification, mock-gateway
+services/              frontend, booking, seat, payment, notification, mock-gateway
 observability/         Collector, Prometheus, Tempo and Grafana datasource config
 scripts/               rush_hour_sim.py, e2e_booking_flow.py
 ```
