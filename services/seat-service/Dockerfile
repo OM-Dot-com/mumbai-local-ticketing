@@ -11,11 +11,11 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# init_db() runs schema.sql and seed.sql from the folder above app/ on startup.
-COPY schema.sql seed.sql ./
+# init_db() runs schema.sql, seed.sql, and (on MySQL) seed_corridors.sql on startup.
+COPY schema.sql seed.sql seed_corridors.sql ./
 COPY app ./app
 
-RUN useradd --create-home --uid 10001 appuser
+RUN chmod -R a+rX /app && useradd --create-home --uid 10001 appuser
 USER appuser
 
 EXPOSE 8002

@@ -17,8 +17,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Application code.
 COPY app ./app
 
-# Run as a non-root user.
-RUN useradd --create-home appuser
+# Run as a non-root user; keep copied source readable on strict host umasks.
+RUN chmod -R a+rX /app && useradd --create-home appuser
 USER appuser
 
 # Default port; actual value always comes from the PORT env var at run time.

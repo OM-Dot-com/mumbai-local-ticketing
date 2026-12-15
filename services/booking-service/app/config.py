@@ -15,7 +15,7 @@ GATEWAY_TIMEOUT_SECONDS = float(os.getenv("GATEWAY_TIMEOUT_SECONDS", "5"))
 
 # --- Booking-service specific settings -------------------------------------
 # Price of one seat. The price is decided by the server, never sent by the client.
-SEAT_PRICE = float(os.getenv("SEAT_PRICE", "250.00"))
+SEAT_PRICE = float(os.getenv("SEAT_PRICE", "35.00"))
 # Upper limit on seats in one booking (input validation).
 MAX_SEATS_PER_BOOKING = int(os.getenv("MAX_SEATS_PER_BOOKING", "6"))
 # Timeout for calls to Seat and Notification.
