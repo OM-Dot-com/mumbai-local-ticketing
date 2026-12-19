@@ -54,6 +54,23 @@ idempotency_keys = Table(
     Column("updated_at", DateTime, nullable=False),
 )
 
+booking_trace_contexts = Table(
+    "booking_trace_contexts", metadata,
+    Column("booking_id", String(36), primary_key=True),
+    Column("traceparent", String(128), nullable=False),
+    Column("created_at", DateTime, nullable=False),
+)
+
+booking_financial_risks = Table(
+    "booking_financial_risks", metadata,
+    Column("booking_id", String(36), primary_key=True),
+    Column("event_id", Integer, nullable=False),
+    Column("amount", Numeric(10, 2), nullable=False),
+    Column("payment_id", String(64), nullable=True),
+    Column("risk_status", String(30), nullable=False),
+    Column("created_at", DateTime, nullable=False),
+)
+
 _engine: Engine | None = None
 
 
@@ -238,3 +255,106 @@ def idem_drop(idem_key: str) -> None:
     """Forget a key whose request failed with a retryable error (e.g. 503)."""
     with get_engine().begin() as conn:
         conn.execute(delete(idempotency_keys).where(idempotency_keys.c.idem_key == idem_key))
+
+
+# --------------------------------------------------------- trace context links
+def save_booking_trace(booking_id: str, traceparent: str | None, now: datetime) -> None:
+    """Persist originating W3C traceparent for asynchronous Span Links (expiry / limbo)."""
+    if not traceparent:
+        return
+    with get_engine().begin() as conn:
+        conn.execute(delete(booking_trace_contexts).where(booking_trace_contexts.c.booking_id == booking_id))
+        conn.execute(insert(booking_trace_contexts).values(
+            booking_id=booking_id, traceparent=traceparent, created_at=now))
+
+
+def get_booking_trace(booking_id: str) -> str | None:
+    with get_engine().connect() as conn:
+        return conn.execute(
+            select(booking_trace_contexts.c.traceparent)
+            .where(booking_trace_contexts.c.booking_id == booking_id)
+        ).scalar()
+
+
+def get_expiring_booking_traces(now: datetime, stale_before: datetime) -> list[tuple[str, int, str]]:
+    """Return (booking_id, event_id, traceparent) for HELD bookings about to be marked EXPIRED."""
+    stmt = (
+        select(bookings.c.id, bookings.c.event_id, booking_trace_contexts.c.traceparent)
+        .select_from(
+            bookings.outerjoin(
+                booking_trace_contexts,
+                bookings.c.id == booking_trace_contexts.c.booking_id,
+            )
+        )
+        .where(
+            bookings.c.status == "HELD",
+            bookings.c.hold_expires_at <= now,
+            _lock_is_free(stale_before),
+        )
+    )
+    with get_engine().connect() as conn:
+        rows = conn.execute(stmt).all()
+    return [(r[0], int(r[1]), r[2]) for r in rows if r[2]]
+
+
+# --------------------------------------------------------- financial & metric summaries
+def record_financial_risk(
+    booking_id: str,
+    event_id: int,
+    amount: float,
+    payment_id: str | None,
+    now: datetime,
+    risk_status: str = "REFUND_REQUIRED",
+) -> bool:
+    """Record a REFUND_REQUIRED limbo booking idempotently (no double counting)."""
+    try:
+        with get_engine().begin() as conn:
+            conn.execute(insert(booking_financial_risks).values(
+                booking_id=booking_id,
+                event_id=event_id,
+                amount=amount,
+                payment_id=payment_id,
+                risk_status=risk_status,
+                created_at=now,
+            ))
+        return True
+    except IntegrityError:
+        return False
+
+
+def get_financial_and_state_snapshot() -> dict:
+    """Read live bounded booking counts and INR totals from booking_db."""
+    if _engine is None:
+        return {"states": [], "risks": [], "in_flight": []}
+    with get_engine().connect() as conn:
+        states = conn.execute(
+            select(
+                bookings.c.event_id,
+                bookings.c.status,
+                func.count(),
+                func.coalesce(func.sum(bookings.c.amount), 0),
+            ).group_by(bookings.c.event_id, bookings.c.status)
+        ).all()
+        risks = conn.execute(
+            select(
+                booking_financial_risks.c.event_id,
+                booking_financial_risks.c.risk_status,
+                func.count(),
+                func.coalesce(func.sum(booking_financial_risks.c.amount), 0),
+            ).group_by(booking_financial_risks.c.event_id, booking_financial_risks.c.risk_status)
+        ).all()
+        in_flight = conn.execute(
+            select(
+                bookings.c.event_id,
+                func.count(),
+                func.coalesce(func.sum(bookings.c.amount), 0),
+            ).where(
+                bookings.c.status == "HELD",
+                bookings.c.pay_lock.is_not(None),
+            ).group_by(bookings.c.event_id)
+        ).all()
+    return {
+        "states": [(int(r[0]), str(r[1]), int(r[2]), float(r[3])) for r in states],
+        "risks": [(int(r[0]), str(r[1]), int(r[2]), float(r[3])) for r in risks],
+        "in_flight": [(int(r[0]), int(r[1]), float(r[2])) for r in in_flight],
+    }

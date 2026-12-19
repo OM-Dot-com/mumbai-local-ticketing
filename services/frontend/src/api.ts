@@ -85,17 +85,28 @@ async function requestJson<T>(
     try {
       parsed = JSON.parse(text);
     } catch {
-      parsed = { message: text };
+      const looksLikeHtml = /<!doctype|<html|<head|<body/i.test(text);
+      parsed = {
+        message: looksLikeHtml
+          ? `Reverse proxy or upstream service returned an unexpected HTTP ${response.status} response. Please retry.`
+          : text.slice(0, 280),
+      };
     }
   }
 
   if (!response.ok) {
     const errObj = (parsed ?? {}) as ApiErrorBody;
     const code = errObj.code || `HTTP_${response.status}`;
-    const message =
+    const rawMsg =
       errObj.message ||
       (typeof errObj.detail === "string" ? errObj.detail : `Request failed with HTTP ${response.status}`);
-    const cid = errObj.correlationId || responseCid;
+    const message = /<!doctype|<html/i.test(rawMsg)
+      ? `Reverse proxy or upstream service returned an unexpected HTTP ${response.status} response. Please retry.`
+      : rawMsg;
+    const cid =
+      errObj.correlationId && errObj.correlationId !== "-"
+        ? errObj.correlationId
+        : responseCid;
     recordTrace({
       id: makeCorrelationId(),
       time: new Date().toLocaleTimeString(),

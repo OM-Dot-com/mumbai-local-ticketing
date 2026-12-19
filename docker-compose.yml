@@ -31,6 +31,10 @@ services:
     mem_limit: 192m
     environment:
       PORT: 8005
+      ENVIRONMENT: ${ENVIRONMENT:-local-hackathon}
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
     ports:
       - "8005:8005"
     healthcheck:
@@ -53,6 +57,10 @@ services:
       DB_URL: mysql+pymysql://seat_user:seat_pass@mysql:3306/seat_db
       HOLD_SECONDS: ${HOLD_SECONDS:-30}
       EXPIRY_INTERVAL_SECONDS: ${EXPIRY_INTERVAL_SECONDS:-5}
+      ENVIRONMENT: ${ENVIRONMENT:-local-hackathon}
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
     ports:
       - "8002:8002"
     depends_on:
@@ -78,6 +86,10 @@ services:
       DB_URL: mysql+pymysql://payment_user:payment_pass@mysql:3306/payment_db
       GATEWAY_URL: http://mock-gateway:8005
       GATEWAY_TIMEOUT_SECONDS: ${GATEWAY_TIMEOUT_SECONDS:-5}
+      ENVIRONMENT: ${ENVIRONMENT:-local-hackathon}
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
     ports:
       - "8003:8003"
     depends_on:
@@ -105,6 +117,10 @@ services:
       DB_URL: mysql+pymysql://notification_user:notification_pass@mysql:3306/notification_db
       NOTIFICATION_DELAY_SECONDS: ${NOTIFICATION_DELAY_SECONDS:-0.5}
       NOTIFICATION_FAILURE_RATE: ${NOTIFICATION_FAILURE_RATE:-0.10}
+      ENVIRONMENT: ${ENVIRONMENT:-local-hackathon}
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
     ports:
       - "8004:8004"
     depends_on:
@@ -137,6 +153,10 @@ services:
       SERVICE_TIMEOUT_SECONDS: ${SERVICE_TIMEOUT_SECONDS:-3}
       PAYMENT_TIMEOUT_SECONDS: ${PAYMENT_TIMEOUT_SECONDS:-8}
       PAY_LOCK_TTL_SECONDS: ${PAY_LOCK_TTL_SECONDS:-60}
+      ENVIRONMENT: ${ENVIRONMENT:-local-hackathon}
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
     ports:
       - "8001:8001"
     depends_on:
@@ -176,6 +196,8 @@ services:
         condition: service_healthy
       mock-gateway:
         condition: service_healthy
+      ops-service:
+        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
       interval: 10s
@@ -196,7 +218,7 @@ services:
     depends_on:
       - tempo
       - loki
-    mem_limit: 192m
+    mem_limit: 256m
     restart: unless-stopped
 
   # Prometheus
@@ -251,7 +273,7 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
     volumes:
-      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
     ports:
       - "3000:3000"
     depends_on:
@@ -260,6 +282,67 @@ services:
       - loki
     mem_limit: 256m
     restart: unless-stopped
+
+  # Official Grafana MCP Server (read-only by default for live incident triage)
+  mcp-grafana:
+    image: mcp/grafana:latest
+    container_name: mcp-grafana
+    command:
+      - "-t"
+      - "streamable-http"
+      - "--address"
+      - "0.0.0.0:8000"
+      - "--allowed-hosts"
+      - "*"
+      - "--disable-write"
+    environment:
+      GRAFANA_URL: http://grafana:3000
+    ports:
+      - "8006:8000"
+    depends_on:
+      - grafana
+    mem_limit: 128m
+    restart: unless-stopped
+
+  # LocalPulse 2.0 Ops & MCP Incident Intelligence BFF
+  ops-service:
+    build:
+      context: ./services/ops-service
+    image: ticket-booking/ops-service:2.0
+    container_name: ops-service
+    restart: unless-stopped
+    mem_limit: 192m
+    environment:
+      PORT: 8007
+      BOOKING_DB_URL: mysql+pymysql://booking_user:booking_pass@mysql:3306/booking_db
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      TEMPO_URL: http://tempo:3200
+      GRAFANA_INTERNAL_URL: http://grafana:3000
+      GRAFANA_PUBLIC_URL: http://localhost:3000
+      MCP_GRAFANA_URL: http://mcp-grafana:8000/mcp
+      BOOKING_SERVICE_URL: http://booking-service:8001
+      SEAT_SERVICE_URL: http://seat-service:8002
+      PAYMENT_SERVICE_URL: http://payment-service:8003
+      NOTIFICATION_SERVICE_URL: http://notification-service:8004
+      GATEWAY_URL: http://mock-gateway:8005
+      FRONTEND_URL: http://frontend:8080
+      CHAOS_LAB_ENABLED: ${CHAOS_LAB_ENABLED:-true}
+    ports:
+      - "8007:8007"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      prometheus:
+        condition: service_started
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+      grafana:
+        condition: service_started
+      mcp-grafana:
+        condition: service_started
 
 volumes:
   mysql_data:

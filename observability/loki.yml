@@ -27,7 +27,26 @@ schema_config:
 
 limits_config:
   allow_structured_metadata: true
+  volume_enabled: true
   retention_period: 24h
+  otlp_config:
+    resource_attributes:
+      attributes_config:
+        - action: index_label
+          attributes:
+            - service.name
+            - deployment.environment
+    log_attributes:
+      - action: structured_metadata
+        attributes:
+          - trace_id
+          - span_id
+          - correlationId
+          - bookingId
+          - paymentId
+          - corridor
+          - code
+          - status
 
 compactor:
   working_directory: /loki/compactor

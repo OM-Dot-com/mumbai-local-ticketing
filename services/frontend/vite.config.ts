@@ -11,6 +11,7 @@ export default defineConfig({
       "/api/v1/seats": "http://localhost:8002",
       "/api/v1/notifications": "http://localhost:8004",
       "/api/v1/bookings": "http://localhost:8001",
+      "/api/ops": "http://localhost:8007",
     },
   },
 });

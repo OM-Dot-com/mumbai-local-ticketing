@@ -20,3 +20,10 @@ CREATE TABLE IF NOT EXISTS seats (
     CONSTRAINT fk_seats_event FOREIGN KEY (event_id) REFERENCES events (id),
     CONSTRAINT ck_seats_status CHECK (status IN ('AVAILABLE', 'HELD', 'SOLD'))
 );
+
+CREATE TABLE IF NOT EXISTS hold_trace_contexts (
+    booking_id  VARCHAR(64)  NOT NULL,
+    traceparent VARCHAR(128) NOT NULL,
+    created_at  DATETIME     NOT NULL,
+    PRIMARY KEY (booking_id)
+);

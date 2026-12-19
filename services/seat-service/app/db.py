@@ -12,7 +12,7 @@ Times are naive UTC datetimes passed in from Python, so writes and comparisons s
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, create_engine, select, text, update
+from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, create_engine, delete, insert, select, text, update
 
 from . import config
 
@@ -35,6 +35,13 @@ seats = Table(
     Column("status", String(10)),
     Column("booking_id", String(64)),
     Column("hold_expires_at", DateTime),
+)
+
+hold_trace_contexts = Table(
+    "hold_trace_contexts", metadata,
+    Column("booking_id", String(64), primary_key=True),
+    Column("traceparent", String(128), nullable=False),
+    Column("created_at", DateTime, nullable=False),
 )
 
 
@@ -139,3 +146,51 @@ def expire_holds(now: datetime) -> int:
             .values(status=AVAILABLE, booking_id=None, hold_expires_at=None))
     with engine.begin() as conn:
         return conn.execute(stmt).rowcount
+
+
+def save_hold_trace(booking_id: str, traceparent: str | None, now: datetime) -> None:
+    """Store originating W3C traceparent for a held booking so expiry_job can link spans."""
+    if not traceparent or engine is None:
+        return
+    with engine.begin() as conn:
+        conn.execute(delete(hold_trace_contexts).where(hold_trace_contexts.c.booking_id == booking_id))
+        conn.execute(insert(hold_trace_contexts).values(
+            booking_id=booking_id, traceparent=traceparent, created_at=now))
+
+
+def get_expiring_hold_traces(now: datetime) -> list[tuple[str, int, str | None]]:
+    """Return distinct (booking_id, event_id, traceparent) for HELD seats past hold_expires_at."""
+    stmt = (
+        select(seats.c.booking_id, seats.c.event_id, hold_trace_contexts.c.traceparent)
+        .select_from(
+            seats.outerjoin(
+                hold_trace_contexts,
+                seats.c.booking_id == hold_trace_contexts.c.booking_id,
+            )
+        )
+        .where(seats.c.status == HELD, seats.c.hold_expires_at < now)
+        .distinct()
+    )
+    with engine.connect() as conn:
+        rows = conn.execute(stmt).all()
+    return [(r[0], int(r[1]), r[2]) for r in rows if r[0]]
+
+
+def delete_hold_traces(booking_ids: list[str]) -> None:
+    if not booking_ids or engine is None:
+        return
+    with engine.begin() as conn:
+        conn.execute(delete(hold_trace_contexts).where(hold_trace_contexts.c.booking_id.in_(booking_ids)))
+
+
+def get_seat_inventory_summary() -> list[tuple[int, str, int]]:
+    """Return (event_id, status, count) grouped for bounded Prometheus inventory gauges."""
+    if engine is None:
+        return []
+    from sqlalchemy import func
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(seats.c.event_id, seats.c.status, func.count())
+            .group_by(seats.c.event_id, seats.c.status)
+        ).all()
+    return [(int(r[0]), str(r[1]), int(r[2])) for r in rows]

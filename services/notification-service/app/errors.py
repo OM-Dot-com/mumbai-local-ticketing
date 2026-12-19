@@ -1,7 +1,14 @@
 """One error format for every service: {"code", "message", "correlationId"}."""
+import logging
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from opentelemetry import trace
+
 from .logging_setup import correlation_id_var
+from .telemetry import mask_pii_text, record_span_error
+
+log = logging.getLogger("notification-service")
 
 
 class AppError(Exception):
@@ -13,17 +20,39 @@ class AppError(Exception):
         self.message = message
 
 
-def error_body(code: str, message: str) -> dict:
-    return {"code": code, "message": message, "correlationId": correlation_id_var.get()}
+def error_body(code: str, message: str, request: Request | None = None) -> dict:
+    cid = correlation_id_var.get()
+    if (not cid or cid == "-") and request is not None:
+        cid = getattr(request.state, "correlation_id", None) or request.headers.get("X-Correlation-Id") or "-"
+    return {"code": code, "message": message, "correlationId": cid}
 
 
 async def app_error_handler(request: Request, exc: AppError):
-    return JSONResponse(status_code=exc.status_code, content=error_body(exc.code, exc.message))
+    request.state.error_code = exc.code
+    span = trace.get_current_span()
+    if span and span.is_recording():
+        span.set_attribute("error.code", exc.code)
+        span.set_attribute("error.message", mask_pii_text(exc.message))
+        if exc.status_code >= 500:
+            record_span_error(exc, error_code=exc.code, mark_error_status=True, span=span)
+    return JSONResponse(status_code=exc.status_code, content=error_body(exc.code, exc.message, request))
 
 
 async def validation_error_handler(request: Request, exc):
-    return JSONResponse(status_code=400, content=error_body("VALIDATION_ERROR", "Request is not valid"))
+    request.state.error_code = "VALIDATION_ERROR"
+    span = trace.get_current_span()
+    if span and span.is_recording():
+        span.set_attribute("error.code", "VALIDATION_ERROR")
+    return JSONResponse(status_code=400, content=error_body("VALIDATION_ERROR", "Request is not valid", request))
 
 
 async def unhandled_error_handler(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content=error_body("INTERNAL_ERROR", "Something went wrong"))
+    request.state.error_code = "INTERNAL_ERROR"
+    cid = getattr(request.state, "correlation_id", None) or request.headers.get("X-Correlation-Id") or "-"
+    tok = correlation_id_var.set(cid)
+    try:
+        log.exception("unhandled error on %s %s", request.method, request.url.path)
+    finally:
+        correlation_id_var.reset(tok)
+    record_span_error(exc, error_code="INTERNAL_ERROR", mark_error_status=True)
+    return JSONResponse(status_code=500, content=error_body("INTERNAL_ERROR", "Something went wrong", request))

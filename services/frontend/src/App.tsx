@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   Bell,
   Check,
@@ -15,6 +16,7 @@ import {
   TrainFront,
   XCircle,
 } from "lucide-react";
+import { CommandCenter } from "./components/ops/CommandCenter";
 import {
   ApiRequestError,
   cancelBooking,
@@ -85,9 +87,19 @@ function formatRemaining(holdExpiresAt: string | null, nowMs: number): number | 
 }
 
 export default function App() {
+  const [appMode, setAppMode] = useState<"commuter" | "ops">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "ops"
+      ? "ops"
+      : "commuter"
+  );
   const [corridorId, setCorridorId] = useState<number>(1);
   const [seats, setSeats] = useState<SeatSlot[]>([]);
   const [seatsLoading, setSeatsLoading] = useState<boolean>(false);
+  const [seatsError, setSeatsError] = useState<{
+    code: string;
+    message: string;
+    correlationId: string;
+  } | null>(null);
   const [statusFilter, setStatusFilter] = useState<"ALL" | SeatStatus>("ALL");
   const [seatQuery, setSeatQuery] = useState<string>("");
   const [page, setPage] = useState<number>(0);
@@ -136,8 +148,14 @@ export default function App() {
       try {
         const list = await fetchSeats(eid, recordTrace);
         setSeats(list);
+        setSeatsError(null);
       } catch (err) {
         if (err instanceof ApiRequestError) {
+          setSeatsError({
+            code: err.code,
+            message: err.message,
+            correlationId: err.correlationId,
+          });
           setBanner({
             kind: "error",
             title: `Could not load seats (${err.code})`,
@@ -417,6 +435,32 @@ export default function App() {
     ? formatRemaining(activeBooking.holdExpiresAt, nowMs)
     : null;
 
+  if (appMode === "ops") {
+    return (
+      <div className="min-h-screen bg-[#080C14]">
+        <div className="border-b border-slate-800 bg-[#0F1623]">
+          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 sm:px-6">
+            <div className="flex items-center gap-2 text-xs text-slate-300">
+              <TrainFront className="h-4 w-4 text-cyan-400" />
+              <span className="font-bold text-slate-100">LocalPulse 2.0</span>
+              <span className="text-slate-500">|</span>
+              <span className="text-slate-400">Observability Hackathon 2026 • Track 3</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAppMode("commuter")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#080C14] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-cyan-400"
+            >
+              <Ticket className="h-3.5 w-3.5 text-emerald-400" />
+              Switch to Commuter Storefront
+            </button>
+          </div>
+        </div>
+        <CommandCenter onSwitchToCommuter={() => setAppMode("commuter")} />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Top Bar & Live System Health Strip */}
@@ -468,6 +512,15 @@ export default function App() {
                 Health
               </button>
 
+              <button
+                type="button"
+                onClick={() => setAppMode("ops")}
+                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-cyan-600 bg-cyan-600 px-3 py-1 text-xs font-semibold text-white hover:bg-cyan-700"
+              >
+                <Activity className="h-3 w-3" />
+                Ops Command Center
+              </button>
+
               <a
                 href="http://localhost:3000"
                 target="_blank"
@@ -512,20 +565,35 @@ export default function App() {
                   <p className="mt-0.5 text-xs opacity-90">{banner.detail}</p>
                 </div>
               </div>
-              {banner.correlationId && (
-                <button
-                  type="button"
-                  onClick={() => copyText(banner.correlationId!)}
-                  className="inline-flex items-center gap-1.5 self-start rounded-lg border border-current/20 bg-white/80 px-2.5 py-1 font-mono text-xs hover:bg-white"
-                >
-                  {copiedId === banner.correlationId ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )}
-                  CID: {banner.correlationId}
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {banner.kind === "error" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void loadSeats(corridorId);
+                      void refreshHealth();
+                    }}
+                    className="inline-flex items-center gap-1.5 self-start rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Retry
+                  </button>
+                )}
+                {banner.correlationId && (
+                  <button
+                    type="button"
+                    onClick={() => copyText(banner.correlationId!)}
+                    className="inline-flex items-center gap-1.5 self-start rounded-lg border border-current/20 bg-white/80 px-2.5 py-1 font-mono text-xs hover:bg-white"
+                  >
+                    {copiedId === banner.correlationId ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    CID: {banner.correlationId}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -704,8 +772,36 @@ export default function App() {
                 );
               })}
               {pagedSeats.length === 0 && (
-                <div className="col-span-full py-8 text-center text-xs text-slate-500">
-                  No seats match the current filter.
+                <div className="col-span-full rounded-xl border border-slate-200 bg-slate-50 p-6 text-center">
+                  {seatsError ? (
+                    <div className="mx-auto max-w-md space-y-2.5">
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        Seat Inventory Unavailable ({seatsError.code})
+                      </div>
+                      <p className="text-xs text-slate-600">{seatsError.message}</p>
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => void loadSeats(corridorId)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Retry Seat Load
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyText(seatsError.correlationId)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11px] text-slate-700 hover:bg-slate-100"
+                        >
+                          <Copy className="h-3 w-3" />
+                          {seatsError.correlationId}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">No seats match the current filter.</p>
+                  )}
                 </div>
               )}
             </div>

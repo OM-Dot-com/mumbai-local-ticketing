@@ -7,12 +7,14 @@ Endpoints:
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .. import db
+from .. import db, metrics
 from ..errors import AppError
 from ..logging_setup import setup_logging
 from ..rules import validate_type
+from ..telemetry import get_tracer
 
 log = setup_logging("notification-service")
+tracer = get_tracer("notification-service")
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 
@@ -43,41 +45,50 @@ def _to_out(row: db.Notification) -> NotificationOut:
 
 @router.post("", status_code=201)
 def create_notification(body: NotificationCreate):
-    if not validate_type(body.type):
-        raise AppError(400, "VALIDATION_ERROR", "type must be a non-empty string up to 64 chars")
+    with tracer.start_as_current_span("notification.create") as span:
+        span.set_attribute("booking.id", body.bookingId)
+        span.set_attribute("notification.type", body.type)
+        if not validate_type(body.type):
+            metrics.NOTIFICATIONS_SENT_TOTAL.labels(type="INVALID", outcome="VALIDATION_ERROR").inc()
+            raise AppError(400, "VALIDATION_ERROR", "type must be a non-empty string up to 64 chars")
 
-    session = db.SessionLocal()
-    try:
-        row = db.Notification(
-            booking_id=body.bookingId,
-            type=body.type,
-            message=body.message,
-        )
-        session.add(row)
-        session.commit()
-        session.refresh(row)
+        session = db.SessionLocal()
+        try:
+            row = db.Notification(
+                booking_id=body.bookingId,
+                type=body.type,
+                message=body.message,
+            )
+            session.add(row)
+            session.commit()
+            session.refresh(row)
+            span.set_attribute("notification.id", row.id)
+            metrics.NOTIFICATIONS_SENT_TOTAL.labels(type=body.type, outcome="DELIVERED").inc()
 
-        # "Sending" the notification = logging it. No real email/SMS, by design (out of scope).
-        log.info(
-            "notification recorded id=%s bookingId=%s type=%s",
-            row.id, row.booking_id, row.type,
-        )
+            # "Sending" the notification = logging it. No real email/SMS, by design (out of scope).
+            log.info(
+                "notification recorded id=%s bookingId=%s type=%s",
+                row.id, row.booking_id, row.type,
+            )
 
-        return {"notificationId": row.id}
-    finally:
-        session.close()
+            return {"notificationId": row.id}
+        finally:
+            session.close()
 
 
 @router.get("/{booking_id}", response_model=list[NotificationOut])
 def list_notifications(booking_id: str):
-    session = db.SessionLocal()
-    try:
-        rows = (
-            session.query(db.Notification)
-            .filter(db.Notification.booking_id == booking_id)
-            .order_by(db.Notification.created_at.asc())
-            .all()
-        )
-        return [_to_out(r) for r in rows]
-    finally:
-        session.close()
+    with tracer.start_as_current_span("notification.list") as span:
+        span.set_attribute("booking.id", booking_id)
+        session = db.SessionLocal()
+        try:
+            rows = (
+                session.query(db.Notification)
+                .filter(db.Notification.booking_id == booking_id)
+                .order_by(db.Notification.created_at.asc())
+                .all()
+            )
+            span.set_attribute("notification.count", len(rows))
+            return [_to_out(r) for r in rows]
+        finally:
+            session.close()

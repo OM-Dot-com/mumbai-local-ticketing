@@ -40,3 +40,20 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   updated_at    DATETIME     NOT NULL,
   PRIMARY KEY (idem_key)
 );
+
+CREATE TABLE IF NOT EXISTS booking_trace_contexts (
+  booking_id   VARCHAR(36)  NOT NULL,
+  traceparent  VARCHAR(128) NOT NULL,
+  created_at   DATETIME     NOT NULL,
+  PRIMARY KEY (booking_id)
+);
+
+CREATE TABLE IF NOT EXISTS booking_financial_risks (
+  booking_id   VARCHAR(36)    NOT NULL,
+  event_id     INT            NOT NULL,
+  amount       DECIMAL(10,2)  NOT NULL,
+  payment_id   VARCHAR(64)    NULL,
+  risk_status  VARCHAR(30)    NOT NULL,               -- REFUND_REQUIRED | RECOVERED
+  created_at   DATETIME       NOT NULL,
+  PRIMARY KEY (booking_id)
+);

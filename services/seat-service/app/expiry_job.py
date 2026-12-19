@@ -7,8 +7,10 @@ import asyncio
 import logging
 
 from . import config, rules
+from .telemetry import get_tracer, record_span_error
 
 log = logging.getLogger("seat-service")
+tracer = get_tracer("seat-service.expiry_job")
 
 
 async def run_forever() -> None:
@@ -18,6 +20,8 @@ async def run_forever() -> None:
             expired = (await asyncio.to_thread(rules.expire_holds))["expiredCount"]
             if expired:
                 log.info("expiry job released %s expired hold(s)", expired)
-        except Exception:  # a DB outage must not kill the job; try again next round
+        except Exception as exc:  # a DB outage must not kill the job; try again next round
+            with tracer.start_as_current_span("seat.expiry_job.error") as span:
+                record_span_error(exc, error_code="EXPIRY_JOB_FAILED", span=span)
             log.exception("expiry job failed; retrying in %ss", config.EXPIRY_INTERVAL_SECONDS)
         await asyncio.sleep(config.EXPIRY_INTERVAL_SECONDS)
