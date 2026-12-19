@@ -4,7 +4,7 @@
 
 The official `mcp/grafana:latest` MCP server runs inside Docker Compose (`mcp-grafana` on host port `8006`, container port `8000`) connected to `http://grafana:3000` with **`--disable-write`** enabled so AI investigations are strictly read-only.
 
-Configuration templates for external AI clients (Claude Desktop, Cursor, Antigravity, etc.) are provided in [observability/mcp/mcp_config.json](file:///c:/Users/chaur/Downloads/mumbai-local-ticketing/observability/mcp/mcp_config.json):
+Configuration templates for external AI clients (Claude Desktop, Cursor, Antigravity, etc.) are provided in [observability/mcp/mcp_config.json](../observability/mcp/mcp_config.json):
 - **Streamable HTTP**: `http://localhost:8006/mcp`
 - **Stdio Docker transport**: `docker run --rm -i --network mumbai-local-ticketing_default -e GRAFANA_URL=http://grafana:3000 mcp/grafana:latest -t stdio --disable-write`
 

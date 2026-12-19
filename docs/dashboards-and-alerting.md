@@ -2,7 +2,7 @@
 
 ## 1. Provisioned Grafana Dashboards (Folder: `LocalPulse 2.0`)
 
-All 6 dashboards are provisioned automatically via [dashboards.yml](file:///c:/Users/chaur/Downloads/mumbai-local-ticketing/observability/grafana/provisioning/dashboards/dashboards.yml) and [json/](file:///c:/Users/chaur/Downloads/mumbai-local-ticketing/observability/grafana/provisioning/dashboards/json):
+All 6 dashboards are provisioned automatically via [dashboards.yml](../observability/grafana/provisioning/dashboards/dashboards.yml) and [json/](../observability/grafana/provisioning/dashboards/json):
 
 | Dashboard | UID | Key Panels |
 |---|---|---|
@@ -15,7 +15,7 @@ All 6 dashboards are provisioned automatically via [dashboards.yml](file:///c:/U
 
 ## 2. Grafana Unified Alerting Rules
 
-Provisioned in [alerts.yml](file:///c:/Users/chaur/Downloads/mumbai-local-ticketing/observability/grafana/provisioning/alerting/alerts.yml):
+Provisioned in [alerts.yml](../observability/grafana/provisioning/alerting/alerts.yml):
 
 1. **Paid Without Ticket (`REFUND_REQUIRED`)** (`lp2-alert-refund-required`)
    - *Expression*: `sum(booking_refund_required_current) or vector(0) > 0` (`for: 0s`, `severity: critical`)
@@ -34,7 +34,7 @@ Provisioned in [alerts.yml](file:///c:/Users/chaur/Downloads/mumbai-local-ticket
 
 ## 3. Cross-Signal Correlation Links
 
-Provisioned in [datasources.yml](file:///c:/Users/chaur/Downloads/mumbai-local-ticketing/observability/grafana/provisioning/datasources/datasources.yml):
+Provisioned in [datasources.yml](../observability/grafana/provisioning/datasources/datasources.yml):
 - **Prometheus -> Tempo**: `exemplarTraceIdDestinations` (`trace_id` -> Tempo).
 - **Loki -> Tempo**: `derivedFields` on both `trace_id` structured metadata and JSON regex.
 - **Tempo -> Loki & Prometheus**: `tracesToLogsV2` (`{service_name=~".+"} | trace_id = "${__trace.traceId}"`), `tracesToMetrics`, and `serviceMap` + `nodeGraph`.
